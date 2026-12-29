@@ -5,7 +5,7 @@ STATE = dict(universe=[], universe_at=0, last_scan=None, forex_rank=[], strength
 
 def crypto_universe():
     if not STATE["universe"] or time.time()-STATE["universe_at"] > C.UNIVERSE_REFRESH_HOURS*3600:
-        STATE["universe"] = binance.top_usdt_symbols(); STATE["universe_at"] = time.time()
+        STATE["universe"] = binance.scan_universe(); STATE["universe_at"] = time.time()
     return STATE["universe"]
 
 _PAT_DONE = set()
@@ -169,7 +169,10 @@ def scan(crypto=True, fx=True, post=True, gen=None):
         from . import alerts; alerts.refresh()   # profitable-strategy set, recomputed every scan (shared via DB)
     except Exception as e: STATE["errors"].append(f"alerts: {e}")
     STATE["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S %Z"); STATE["last_scan_ts"] = time.time(); STATE["errors"] = STATE["errors"][-20:]
-    STATE["last_counts"] = dict(scanned_crypto=len([k for k in cache if k.endswith("USDT")]),
+    _cr = [k for k in cache if k.endswith("USDT")]
+    STATE["last_counts"] = dict(scanned_crypto=len(_cr),
+        scanned_binance=len([k for k in _cr if k not in binance.MEXC_ONLY]), scanned_alt_only=len([k for k in _cr if k in binance.MEXC_ONLY]),  # extra pairs from the second spot exchange, not on the Binance list
+        universe_crypto=len(STATE["universe"]),
         scanned_forex=len([k for k in cache if not k.endswith("USDT")]), candidates=len(found), new=len(new), candle_filtered=len(filtered))
     print(f"[scan] done in {time.time()-t0:.0f}s {STATE['last_counts']}", flush=True)
     return new

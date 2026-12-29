@@ -16,14 +16,20 @@ def vol24(ttl=600):
         except Exception: pass
     return _V24["v"]
 def liquid(sigs, key=lambda s: (s.get("market"), s.get("symbol"))):
-    """Split new signals into (kept, skipped) by the crypto liquidity floor. Forex and unknown volumes are kept (fail-open)."""
+    """Split new signals into (kept, skipped) by the crypto liquidity floor. Forex and unknown volumes are kept (fail-open).
+    Pairs scanned from MEXC (not on the Binance list) are judged by their MEXC 24h quote volume, same floor."""
     if not C.MIN_CRYPTO_VOL_USD: return list(sigs), []
-    keep, skip = [], []; v = None
+    keep, skip = [], []; v = None; mv = None
     for s in sigs:
         mk, sym = key(s)
         if mk != "crypto": keep.append(s); continue
-        v = v if v is not None else vol24()
-        q = v.get(sym)
+        if sym in MEXC_ONLY:
+            if mv is None:
+                from . import mexc_spot; mv = mexc_spot.vol24()
+            q = mv.get(sym)
+        else:
+            v = v if v is not None else vol24()
+            q = v.get(sym)
         (skip if q is not None and q < C.MIN_CRYPTO_VOL_USD else keep).append(s)
     return keep, [f"{key(s)[1]} {(s.get('strategy') or 'DON20') if isinstance(s, dict) else ''}".strip() for s in skip]
 def top_usdt_symbols(n=C.CRYPTO_TOP_N):
@@ -42,6 +48,44 @@ def top_usdt_symbols(n=C.CRYPTO_TOP_N):
             vol[t["symbol"]] = float(t["quoteVolume"])
     return sorted(vol, key=lambda s: -vol[s])[:n]
 
+MEXC_ONLY = set()   # symbols in the scan universe that come from MEXC spot (never also scanned from Binance)
+SOURCE_OF = {}      # symbol -> "binance" | "mexc" for the current universe
+UNIVERSE_INFO = {}  # counts of the last universe build
+
+def top_usdt_symbols_24h(n=C.CRYPTO_TOP_N):
+    """Top n USDT spot pairs by 24h quote volume."""
+    info = get("/api/v3/exchangeInfo", permissions="SPOT")
+    syms = [s["symbol"] for s in info["symbols"] if s["quoteAsset"]=="USDT" and s["symbol"].isascii() and s["symbol"].isalnum() and s["status"]=="TRADING"
+            and s["baseAsset"] not in STABLE and not any(s["baseAsset"].endswith(x) for x in ("UP","DOWN","BULL","BEAR"))]
+    t24 = {t["symbol"]: float(t["quoteVolume"]) for t in get("/api/v3/ticker/24hr")}
+    return sorted(syms, key=lambda s: -t24.get(s, 0))[:n]
+
+def merge_universe(binance_syms, mexc_syms, n_mexc=C.MEXC_TOP_N):
+    """Binance list first, then MEXC pairs not already in it (no duplicate pairs). Returns (merged, mexc_only)."""
+    b = list(dict.fromkeys(binance_syms)); seen = set(b); m = []
+    for s in mexc_syms:
+        if len(m) >= n_mexc: break
+        if s in seen: continue
+        seen.add(s); m.append(s)
+    return b + m, m
+
+def scan_universe(n_binance=C.CRYPTO_TOP_N, n_mexc=C.MEXC_TOP_N):
+    """Scan universe: top n_binance Binance USDT pairs by 24h quote volume + up to n_mexc MEXC USDT pairs by 24h quote
+    volume that are not in the Binance list. If MEXC fails, the Binance list alone is used."""
+    b = top_usdt_symbols_24h(n_binance); m = []
+    if n_mexc > 0:
+        try:
+            from . import mexc_spot
+            m = mexc_spot.top_usdt_symbols(n_mexc + len(b), exclude=b)
+        except Exception as e:
+            print(f"[universe] MEXC pair list failed ({type(e).__name__}); Binance list only", flush=True); m = []
+    merged, mexc_only = merge_universe(b, m, n_mexc)
+    MEXC_ONLY.clear(); MEXC_ONLY.update(mexc_only)
+    SOURCE_OF.clear(); SOURCE_OF.update({s: "binance" for s in b}); SOURCE_OF.update({s: "mexc" for s in mexc_only})
+    UNIVERSE_INFO.clear(); UNIVERSE_INFO.update(binance=len(b), mexc_only=len(mexc_only), total=len(merged))
+    print(f"[universe] {len(merged)} crypto pairs: {len(b)} Binance + {len(mexc_only)} MEXC-only (deduped)", flush=True)
+    return merged
+
 def _klines_binance(symbol, interval, limit=300):
     d = get("/api/v3/klines", symbol=symbol, interval=interval, limit=limit)
     df = pd.DataFrame(d, columns="t o h l c v ct qv n tb tq i".split())[["t","o","h","l","c","v","ct"]]
@@ -51,7 +95,11 @@ def _klines_binance(symbol, interval, limit=300):
     return df[df.ct < now].reset_index(drop=True)  # closed candles only
 
 def klines(symbol, interval, limit=300):
-    """Closed candles from Binance, falling back to OpenMarket when enabled and the primary fails or is empty."""
+    """Closed candles from Binance, falling back to OpenMarket when enabled and the primary fails or is empty.
+    Pairs added from MEXC (MEXC_ONLY) are read from MEXC spot public klines instead."""
+    if symbol in MEXC_ONLY:
+        from . import mexc_spot
+        return mexc_spot.klines(symbol, interval, limit)
     err = None
     try:
         df = _klines_binance(symbol, interval, limit)

@@ -11,7 +11,8 @@ SUMMARY_EVERY_H = int(E("SUMMARY_EVERY_H", "6"))  # PnL/position summary cadence
 DATABASE_URL = E("DATABASE_URL", "")  # Postgres (e.g. Neon) when set; SQLite fallback otherwise
 BINANCE_BASE = E("BINANCE_BASE", "https://data-api.binance.vision")  # public market-data mirror; api.binance.com also works
 BINANCE_API_KEY = E("BINANCE_API_KEY", "")
-CRYPTO_TOP_N = int(E("CRYPTO_TOP_N", "300"))
+CRYPTO_TOP_N = int(E("CRYPTO_TOP_N", "500"))   # Binance USDT spot pairs in the scan universe (top by 24h quote volume; was 300 by 48h volume)
+MEXC_TOP_N = int(E("MEXC_TOP_N", "500"))         # extra MEXC USDT spot pairs (top by 24h quote volume) NOT already in the Binance list; 0 = Binance only
 FOREX_PROVIDER = E("FOREX_PROVIDER", "yfinance")  # yfinance | twelvedata | openmarket
 TWELVEDATA_API_KEY = E("TWELVEDATA_API_KEY", "")
 # OpenMarket.xyz Data API (https://api.openmarket.xyz). Fallback when Binance/yfinance fail or lack a symbol.
