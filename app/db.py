@@ -155,3 +155,14 @@ def count_today(symbol, strategy):
     with conn() as c:
         rs = c.execute("SELECT confirm_time FROM signals WHERE symbol=? AND strategy=? AND status<>'filtered'", (symbol, strategy)).fetchall()
     return sum(1 for r in rs if str(r["confirm_time"]).startswith(day))
+
+# ---- background price-action: shadow tags for improvements A-D (never written to the signal / alerts) ----
+def pa_tags_init():
+    with conn() as c:
+        c.execute(f"""CREATE TABLE IF NOT EXISTS pa_tags(id {ID}, created_at TEXT, signal_id INTEGER, strategy TEXT, symbol TEXT,
+                   market TEXT, direction TEXT, tags TEXT, UNIQUE(signal_id))""")
+def pa_tags_put(sig, tags):
+    with conn() as c:
+        c.execute("""INSERT INTO pa_tags(created_at,signal_id,strategy,symbol,market,direction,tags) VALUES(?,?,?,?,?,?,?)
+                  ON CONFLICT(signal_id) DO NOTHING""", (datetime.now(timezone.utc).isoformat(), sig["id"], sig.get("strategy"), sig["symbol"],
+                  sig.get("market"), sig.get("direction"), json.dumps(tags)))

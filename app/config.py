@@ -60,6 +60,7 @@ MIN_STOP_PCT_FOREX = float(E("MIN_STOP_PCT_FOREX", "0"))
 EXPERIMENTAL_MARKETS = set(E("EXPERIMENTAL_MARKETS", "crypto").split(","))  # markets where the crypto-FVG family / CHK run (gate kept; not a tier)
 ENABLE_CHK = E("ENABLE_CHK", "1") == "1"   # CHK: 🔷 SECONDARY (user 2026-10-31); live since 2026-10-27 (was paused 2026-10-21..27). Pause: ENABLE_CHK=0
 MIN_CRYPTO_VOL_USD = float(E("MIN_CRYPTO_VOL_USD", "1000000"))   # skip NEW crypto signals (all strategies) when 24h quote volume < this; 0 = off (bt_filters/backtest-report-filters.md)
+PREFERRED_CRYPTO_VOL_USD = float(E("PREFERRED_CRYPTO_VOL_USD", "10000000"))   # user 2026-12-28: pairs with 24h quote volume >= $10M rank ahead of $1M-$10M pairs wherever signals are capped/prioritized; $1M floor unchanged
 CHK_CONFIDENCE = int(E("CHK_CONFIDENCE", "27"))  # observed CHK crypto win rate across the whole backtest (~27%: 22.4% IS, 30.7% OOS)
 FVG_STOP = E("FVG_STOP", "fvg")  # "fvg" = beyond the 3 FVG candles (video); "swing" = swing low/high of the leg (creator PDF plan)
 DAILY_REFRESH_HOURS = float(E("DAILY_REFRESH_HOURS", "6"))

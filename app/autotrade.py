@@ -317,6 +317,12 @@ DON_COLS = "id,symbol,direction,signal_day,opened_at,entry,init_stop,stop,status
 def _eff(r):
     from . import strategies as SG
     return SG.eff(r.get("strategy"), (r.get("tags") or "").split(",") if isinstance(r.get("tags"), str) else r.get("tags"))
+def _background(k):
+    try:
+        from . import strategies as SG
+        return k in SG.BACKGROUND and SG.status(k) == "background"
+    except Exception: return False
+
 def load_sources(s, active, now):
     """Returns ({sig_id: row}, {('DON20', id): row}) for active auto rows + new candidates. One query per table."""
     since = iso(now - timedelta(minutes=MAX_AGE_MIN))
@@ -500,6 +506,7 @@ def candidates(s, sigs, dons, known):
     for r in sigs.values():
         k = _eff(r)
         if k not in s["strategies"] or k in DON or ("sig", r["id"]) in known or r.get("market") != "crypto": continue
+        if _background(k): continue   # background paper strategies are never auto-traded
         if r.get("status") not in ("pending", "open"): continue
         t = _ts(r.get("created_at")); sk = since(k)
         if sk and t and t < sk: continue

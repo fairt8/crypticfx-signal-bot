@@ -6,6 +6,10 @@ from . import config as C, db, binance, forex
 def simulate(sig, m5, expiry=None, info=None):
     """Pure: returns (status, filled_at, closed_at, result_r). Same-candle TP+SL -> SL; fill candle may also stop out.
     FVG+TREND (variants.MODE 'c60'): SL/TP are (re)set at the fill from the last closed 1h candle; pass info={} to get them back."""
+    tags = sig.get("tags") or []
+    if isinstance(tags, str): tags = tags.split(",")
+    stop_entry = "STOP" in tags   # background PA-IB: buy/sell stop beyond the mother bar (htf_top/htf_bottom), not a limit
+    if expiry is None and "VALID3" in tags: expiry = "12h"   # background PA-PIN50 / PA-IB: valid 3 x 4H bars
     expiry = expiry or C.PENDING_EXPIRY
     from . import variants as V
     st = sig.get("status", "pending"); long = sig["direction"] == "long"; filled = sig.get("filled_at")
@@ -13,7 +17,16 @@ def simulate(sig, m5, expiry=None, info=None):
     ptp = sig.get("strategy") in C.PTP_STRATS and float(sig.get("rr") or 0) > 1.5   # backtest bt_ptp/: partial TP improved net R + win rate in both halves
     sl = sig["sl"]; half = False; tp1 = sig["entry"] + (1.5 if long else -1.5) * abs(sig["entry"] - sig["sl"])
     for b in m.itertuples():
-        if st == "pending":
+        if st == "pending" and stop_entry:
+            trig = (b.h >= sig["entry"]) if long else (b.l <= sig["entry"])
+            opp = sig.get("htf_bottom") if long else sig.get("htf_top")
+            broke = opp is not None and ((b.l <= opp) if long else (b.h >= opp))
+            if trig:
+                st = "open"; filled = str(b.t)
+            elif broke: return "cancelled", None, str(b.t), None
+            elif b.t - t0 > pd.Timedelta(expiry): return "expired", None, str(b.t), None
+            else: continue
+        elif st == "pending":
             if (b.l <= sig["entry"]) if long else (b.h >= sig["entry"]):
                 st = "open"; filled = str(b.t)
                 if V.MODE.get(sig.get("strategy")) == "c60":

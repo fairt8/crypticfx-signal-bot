@@ -15,6 +15,23 @@ def vol24(ttl=600):
         try: _V24["v"] = {t["symbol"]: float(t["quoteVolume"]) for t in get("/api/v3/ticker/24hr")}; _V24["t"] = time.time()
         except Exception: pass
     return _V24["v"]
+def vol_of(sym, cache={}):
+    """24h quote volume (USDT) of a crypto pair: MEXC volume for MEXC-only pairs, Binance otherwise. None if unknown."""
+    if sym in MEXC_ONLY:
+        from . import mexc_spot; return mexc_spot.vol24().get(sym)
+    return vol24().get(sym)
+def preferred_first(sigs, key=lambda s: (s.get("market"), s.get("symbol"))):
+    """Stable reorder: crypto signals on pairs with 24h quote volume >= PREFERRED_CRYPTO_VOL_USD first, then the rest
+    ($1M-$10M, forex, unknown volume) in their original order. Nothing is dropped."""
+    if not C.PREFERRED_CRYPTO_VOL_USD: return list(sigs)
+    def pref(s):
+        try:
+            mk, sym = key(s)
+            if mk != "crypto": return 1
+            q = vol_of(sym)
+            return 0 if q is not None and q >= C.PREFERRED_CRYPTO_VOL_USD else 1
+        except Exception: return 1
+    return sorted(sigs, key=pref)
 def liquid(sigs, key=lambda s: (s.get("market"), s.get("symbol"))):
     """Split new signals into (kept, skipped) by the crypto liquidity floor. Forex and unknown volumes are kept (fail-open).
     Pairs scanned from MEXC (not on the Binance list) are judged by their MEXC 24h quote volume, same floor."""

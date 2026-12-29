@@ -26,13 +26,34 @@ NAME = {"DON20": "DON20 · daily Donchian-20 breakout, 3×ATR trail",
         "DON28": "DON28 · DON20 breakout + coin 200-day SMA filter, 3×ATR trail",
         "FVG": "FVG (old live) · 4H→15m FVG", "PAT-CUP": "PAT-CUP · 4H cup & handle retest"}
 SHORT = {"PAT-TRIPLE": "PAT-TRIPLE FX", "PAT-TRIPLE-C": "PAT-TRIPLE crypto", "MF-REJ": "MF-REJ FX"}
-ORDER = ["primary", "secondary", "retired"]
+ORDER = ["primary", "secondary", "background", "retired"]
+# 🕶 BACKGROUND (user 2026-12-28): price-action strategies + BRK/CHK background variants (app/price_action.py).
+# Generated, saved and outcome-tracked as paper trades; no Telegram alerts and no auto-trade while background.
+# app/promotion.py moves one to secondary/primary after 4-6 weeks of paper trading if profitable (stored in the DB).
+BACKGROUND = ("PA-PIN", "PA-PIN50", "PA-FAKEY", "PA-FLIP", "PA-RANGE", "PA-IB", "PA-MA21", "PA-TL", "PA-CHANNEL", "PA-PEAK", "PA-HS", "BRK-RT", "CHK-RQ")
+STATUS.update({k: "background" for k in BACKGROUND})
+LABEL["background"] = "🕶 BACKGROUND"
+NAME.update({"PA-PIN": "PA-PIN · 4H trend pullback pin bar at a key level", "PA-PIN50": "PA-PIN50 · PA-PIN with 50% pin-bar limit entry",
+    "PA-FAKEY": "PA-FAKEY · 4H inside-bar false breakout", "PA-FLIP": "PA-FLIP · 4H role-reversal retest + rejection candle",
+    "PA-RANGE": "PA-RANGE · 4H range-boundary rejection", "PA-IB": "PA-IB · 4H inside-bar breakout with the trend",
+    "PA-MA21": "PA-MA21 · 4H pullback to the 21 EMA + engulfing/pin", "PA-TL": "PA-TL · 4H trendline bounce",
+    "PA-CHANNEL": "PA-CHANNEL · 4H channel-edge bounce", "PA-PEAK": "PA-PEAK · double/triple top/bottom at the 2nd/3rd touch",
+    "PA-HS": "PA-HS · 4H head & shoulders neckline break (crypto)", "BRK-RT": "BRK-RT · BRK, oversized breakout waits for the retest (crypto)",
+    "CHK-RQ": "CHK-RQ · CHK with a true rejection candle at a 4H/daily level (crypto)"})
 RETIRE_CLOSE = ("FVG",)   # open/pending trades of these are closed at market by trades.retire_close() (FVG+TREND is live again)
 def eff(strategy, tags=()):
     """Effective strategy of a signal row: legacy FVG rows tagged FVG-D1 count as FVG-D1 (the promoted strategy)."""
     if strategy == "FVG" and "FVG-D1" in (tags or ()): return "FVG-D1"
     return strategy or "FVG"
-def status(k): return STATUS.get(k, "retired")
+def status(k):
+    st = STATUS.get(k, "retired")
+    if st == "background":   # promoted tier from the DB (app/promotion.py); background until then
+        try:
+            from . import promotion
+            t = promotion.tier_of(k)
+            return t if t in TIERS else "background"
+        except Exception: return "background"
+    return st
 def paused(k):
     """Active strategy with new live signals switched off by its env flag (open trades still tracked, backtest kept)."""
     if k == "CHK":
@@ -44,4 +65,4 @@ def name(k): return NAME.get(k, k)
 def short(k): return SHORT.get(k, k)
 def full(k): return f"{label(k)} · {name(k)}"
 def main_stats(k): return status(k) in TIERS   # headline stats: PRIMARY + SECONDARY
-def listing(): return [dict(key=k, short=short(k), status=status(k), label=label(k), name=name(k), paused=paused(k)) for s in ORDER for k in STATUS if STATUS[k] == s]
+def listing(): return [dict(key=k, short=short(k), status=status(k), label=label(k), name=name(k), paused=paused(k)) for s in ORDER for k in STATUS if status(k) == s]
