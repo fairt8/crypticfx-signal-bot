@@ -202,6 +202,7 @@ def _entries(k, universe, data, px, closed_today, now, msgs):
             new_pos.append(dict(strategy=k, symbol=s, direction=side, signal_day=day, entry=e, stop=st, atr=a, close=float(d.c.iloc[-1]), sma=sma))
         except Exception as e: STATE["errors"].append(f"signal {k} {s}: {e}")
     new_pos, thin = binance.liquid(new_pos, key=lambda n: ("crypto", n["symbol"]))   # liquidity floor: no new entries in thin coins
+    new_pos = binance.preferred_first(new_pos, key=lambda n: ("crypto", n["symbol"]))   # user 2026-12-29: >= $10M 24h volume pairs first; $1M-$10M still eligible, nothing dropped
     if thin: STATE.setdefault("skipped_low_volume", {})[k] = thin
     from .telegram import esc, code, wat
     T = TABLE[k]
